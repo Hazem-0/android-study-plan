@@ -1,0 +1,206 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Authentication Model:
+//   - Clients authenticate transparently via Firebase Anonymous Auth
+//     (`signInAnonymously()`), granting every active session a non-null
+//     `request.auth` with a unique `request.auth.uid`.
+//   - Members identify themselves with a passwordless study-group username
+//     for cross-device sync and live resource sharing.
+//   - No PII (emails, phone numbers, addresses, secrets) is stored in any
+//     collection.
+//   - Security Tradeoff Note: Because profiles are keyed by passwordless
+//     username under anonymous auth for cross-device usability, any
+//     authenticated session knowing a username can update that profile
+//     document (subject to strict schema, type, size, and server-timestamp
+//     validation). Deleting profiles is prohibited.
+//
+// Collection: profiles
+// Document ID: {username} (must match ^[a-z0-9_-]{2,24}$)
+// Fields (all required; no extraneous fields permitted):
+//   - username: string (immutable, matches doc ID and ^[a-z0-9_-]{2,24}$)
+//   - displayName: string (length 2..30) - friendly display label
+//   - checked: map (max 150 entries) - taskId -> boolean completion map
+//   - notes: map (max 16 entries) - daily notes map
+//   - completedCount: int (0..150) - count of completed tasks
+//   - totalTasks: int (1..150) - total tracked tasks in the plan
+//   - updatedAt: timestamp (must equal request.time / serverTimestamp())
+//
+// Collection: shared_resources
+// Document ID: {resourceId} (auto-generated)
+// Fields (all required; document is immutable once created):
+//   - topicId: string (matches ^d[1-8]-(a[1-9]|doc|cs)$) - plan topic ID
+//   - title: string (length 2..120) - resource title
+//   - url: string (length 10..500, matches ^https?://.+) - HTTP(S) link
+//   - note: string (length 0..240) - optional short description (empty string allowed)
+//   - type: string (enum: 'article', 'video', 'docs', 'repo', 'other')
+//   - addedBy: string (matches ^[a-z0-9_-]{2,24}$) - submitter username
+//   - ownerUid: string (immutable, must equal request.auth.uid on create)
+//   - createdAt: timestamp (immutable, must equal request.time on create)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated Firebase Auth session
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Check if the signed-in user owns the existing document via ownerUid
+    function isResourceOwner() {
+      return isSignedIn() &&
+             resource.data.ownerUid is string &&
+             resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Enforce that only explicitly listed fields exist on the incoming document
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Enforce that all required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Ensure specified immutable fields are not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and inclusive length bounds
+    function isValidStringLength(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    // Validate integer type and inclusive range bounds
+    function isValidIntRange(val, minVal, maxVal) {
+      return val is int &&
+             val >= minVal &&
+             val <= maxVal;
+    }
+
+    // Validate study-group username format (2-24 lowercase alphanumeric, _, -)
+    function isValidUsername(val) {
+      return val is string &&
+             val.matches('^[a-z0-9_-]{2,24}$');
+    }
+
+    // Validate study plan topic ID format (days 1-8, topics a1-a9, doc, or cs)
+    function isValidTopicId(val) {
+      return val is string &&
+             val.matches('^d[1-8]-(a[1-9]|doc|cs)$');
+    }
+
+    // Validate HTTP(S) URL format and length bounds (blocks javascript:/data: URIs)
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() >= 10 &&
+             url.size() <= 500 &&
+             url.matches('^https?://.+');
+    }
+
+    // ===============================================================
+    // Domain Validators (Validator Function Pattern)
+    // ===============================================================
+
+    // Validate full schema, types, sizes, and server timestamp for profiles/{username}
+    function isValidProfile(data, usernameDocId) {
+      let profileFields = [
+        'username',
+        'displayName',
+        'checked',
+        'notes',
+        'completedCount',
+        'totalTasks',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(profileFields) &&
+             hasRequiredFields(profileFields) &&
+             isValidUsername(usernameDocId) &&
+             data.username is string &&
+             data.username == usernameDocId &&
+             isValidUsername(data.username) &&
+             isValidStringLength(data.displayName, 2, 30) &&
+             data.checked is map &&
+             data.checked.size() <= 150 &&
+             data.notes is map &&
+             data.notes.size() <= 16 &&
+             isValidIntRange(data.completedCount, 0, 150) &&
+             isValidIntRange(data.totalTasks, 1, 150) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt == request.time;
+    }
+
+    // Validate full schema, types, enum, ownership, and server timestamp for shared_resources
+    function isValidSharedResource(data) {
+      let resourceFields = [
+        'topicId',
+        'title',
+        'url',
+        'note',
+        'type',
+        'addedBy',
+        'ownerUid',
+        'createdAt'
+      ];
+      let allowedTypes = ['article', 'video', 'docs', 'repo', 'other'];
+      return hasOnlyAllowedFields(resourceFields) &&
+             hasRequiredFields(resourceFields) &&
+             isValidTopicId(data.topicId) &&
+             isValidStringLength(data.title, 2, 120) &&
+             isValidUrl(data.url) &&
+             isValidStringLength(data.note, 0, 240) &&
+             data.type is string &&
+             data.type in allowedTypes &&
+             isValidUsername(data.addedBy) &&
+             data.ownerUid is string &&
+             data.ownerUid == request.auth.uid &&
+             data.createdAt is timestamp &&
+             data.createdAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Study group member profiles (no PII; readable by signed-in members for group progress)
+    match /profiles/{username} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidProfile(request.resource.data, username);
+      allow update: if isSignedIn() &&
+                       isValidProfile(request.resource.data, username) &&
+                       areImmutableFieldsUnchanged(['username']);
+      allow delete: if false;
+    }
+
+    // Live shared study resources per topic (immutable once created; owner-only delete)
+    match /shared_resources/{resourceId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidSharedResource(request.resource.data);
+      allow update: if false;
+      allow delete: if isResourceOwner();
+    }
+
+    // ===============================================================
+    // Default Deny Catch-All
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
