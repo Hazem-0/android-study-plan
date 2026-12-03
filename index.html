@@ -462,18 +462,29 @@
       align-items: center;
       justify-content: space-between;
       width: 100%;
-      gap: 4px;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .day-btn-date {
       font-family: var(--font-mono);
       font-size: 0.7rem;
-      font-weight: 600;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      line-height: 1.2;
     }
 
     .today-chip {
+      flex-shrink: 0;
       padding: 1px 6px;
       border-radius: 999px;
       background-color: var(--accent-android);
       color: oklch(0.99 0.002 85);
       font-size: 0.64rem;
+      line-height: 1.35;
     }
 
     [data-theme="dark"] .today-chip { color: oklch(0.14 0.015 255); }
@@ -3485,9 +3496,10 @@ dependencies {
             aria-controls="day-panel-${d.day}"
           >
             <span class="day-btn-top">
-              <span>Day ${d.day} · ${d.shortLabel.split(" ")[1]} ${d.shortLabel.split(" ")[2]}</span>
+              <span>Day ${d.day}</span>
               ${isToday ? '<span class="today-chip">Today</span>' : ""}
             </span>
+            <span class="day-btn-date">${escapeHtml(d.shortLabel)}</span>
             <span class="day-btn-topic">${escapeHtml(d.shortTopic)}</span>
             <span class="day-btn-meter">
               <span class="day-btn-bar"><span style="width:${pct}%"></span></span>
