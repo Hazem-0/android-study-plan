@@ -161,13 +161,13 @@
       color: var(--ink-secondary);
     }
 
-    .deadline-badge {
+    .sprint-badge {
       display: inline-flex;
       align-items: center;
       padding: 4px 10px;
       border-radius: var(--radius-sm);
-      background-color: var(--diff-hard-bg);
-      color: var(--diff-hard-ink);
+      background-color: var(--accent-android-bg);
+      color: var(--accent-android);
       font-family: var(--font-mono);
       font-size: 0.78rem;
       font-weight: 600;
@@ -1513,9 +1513,9 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand-meta">
-        <span class="deadline-badge">Deadline: Thu, Dec 10</span>
+        <span class="sprint-badge">8-Day Study Plan</span>
         <span class="sync-pill" id="syncPill"><span class="sync-dot"></span><span id="syncText">Connecting...</span></span>
-        <span class="countdown-text" id="countdownText">Dec 3 – Dec 10, 2026</span>
+        <span class="countdown-text">Self-Paced &middot; 6 Domains &middot; 32 LeetCode</span>
       </div>
       <div class="topbar-actions">
         <button type="button" class="btn btn-user" id="userSwitchBtn">@guest &middot; Switch</button>
@@ -2850,7 +2850,7 @@ val keySpec = KeyGenParameterSpec.Builder(
         fullDate: "Thursday, 10 December 2026 — Deadline",
         hours: "~6.5 hrs",
         title: "Gradle Architecture + Graphs, Topological Sort, DAG DP & Final Recap",
-        goal: "Master all 5 Gradle pillars; finish Kotlin Docs (KDoc, Idioms & Conventions); master Graphs, Topological Sort (Kahn's BFS), and DP on DAGs before the 10/12 deadline.",
+        goal: "Master all 5 Gradle pillars; finish Kotlin Docs (KDoc, Idioms & Conventions); master Graphs, Topological Sort (Kahn's BFS), and DP on DAGs to complete your 8-day sprint.",
         summary: {
           android: "All 5 Gradle topics + Final Oral Sign-Off",
           docs: "KDoc, Kotlin Idioms & Coding Conventions",
@@ -2858,7 +2858,7 @@ val keySpec = KeyGenParameterSpec.Builder(
           cs: "Graphs, Topo Sort & DAG DP (#997, #1971, #210, #2050)"
         },
         android: {
-          heading: "Gradle Mastery (All 5 Topics) & Deadline Sign-Off",
+          heading: "Gradle Mastery (All 5 Topics) & Final Sign-Off",
           time: "~2.5 hrs",
           items: [
             {
@@ -2943,7 +2943,7 @@ val keySpec = KeyGenParameterSpec.Builder(
             {
               id: "d8-a6",
               title: "Final 20-Minute Full-Curriculum Oral Check (All 6 Domains)",
-              detail: "Review your Day 1–8 Notes across Kotlin, Android, Compose, Security, Testing, and Gradle before the 10/12 deadline.",
+              detail: "Review your Day 1–8 Notes across Kotlin, Android, Compose, Security, Testing, and Gradle to wrap up the 8-day plan.",
               points: [
                 "Kotlin & Docs: explain @JvmOverloads, function with receiver, @DslMarker, Sequences, and Coroutines cancellation.",
                 "Android & Compose: draw Activity/Fragment/ViewModel lifecycles, all 4 Launch Modes, 3 Compose phases, and Nav2 vs. Nav3.",
@@ -3052,16 +3052,6 @@ dependencies {
     let unsubProfiles = null;
     let syncSaveTimer = null;
 
-    function getTodayIso() {
-      const now = new Date();
-      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    }
-
-    function detectInitialDay() {
-      const match = SCHEDULE_DATA.find((d) => d.isoDate === getTodayIso());
-      return match ? match.day : 1;
-    }
-
     function normalizeUsername(raw) {
       return raw.trim().toLowerCase().replace(/\s+/g, "_");
     }
@@ -3081,19 +3071,19 @@ dependencies {
           const p = JSON.parse(raw);
           state.username = p.username || "";
           state.displayName = p.displayName || p.username || "";
-          state.activeDay = Number(p.activeDay) || detectInitialDay();
+          state.activeDay = Number(p.activeDay) || 1;
           state.showAll = Boolean(p.showAll);
           state.hideDone = Boolean(p.hideDone);
           state.theme = p.theme || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
         } else {
-          state.activeDay = detectInitialDay();
+          state.activeDay = 1;
           if (window.matchMedia("(prefers-color-scheme: dark)").matches) state.theme = "dark";
         }
         if (state.username) {
           loadLocalProfileData(state.username);
         }
       } catch (_) {
-        state.activeDay = detectInitialDay();
+        state.activeDay = 1;
       }
     }
 
@@ -3408,18 +3398,6 @@ dependencies {
       return text.toLowerCase().includes(q);
     }
 
-    function updateCountdown() {
-      const now = new Date();
-      const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const deadline = new Date(2026, 11, 10);
-      const diffDays = Math.round((deadline - todayMid) / 86400000);
-      const el = document.getElementById("countdownText");
-      if (diffDays > 1) el.textContent = `${diffDays} days left (Dec 3–10)`;
-      else if (diffDays === 1) el.textContent = "1 day left!";
-      else if (diffDays === 0) el.textContent = "Deadline Day (10/12)";
-      else el.textContent = "Dec 3 – Dec 10, 2026";
-    }
-
     function updateProgressAndUpNext() {
       let androidTotal = 0, androidDone = 0;
       let docsTotal = 0, docsDone = 0;
@@ -3474,16 +3452,19 @@ dependencies {
     }
 
     function renderDayTabs() {
-      const todayIso = getTodayIso();
       const tabsEl = document.getElementById("dayTabs");
       const searching = state.searchQuery.trim().length > 0;
+      const currentDayObj = SCHEDULE_DATA.find((d) =>
+        getDayItems(d).some((i) => !state.checked[i.id])
+      );
+      const currentDayNum = currentDayObj ? currentDayObj.day : null;
 
       tabsEl.innerHTML = SCHEDULE_DATA.map((d) => {
         const items = getDayItems(d);
         const done = items.filter((i) => state.checked[i.id]).length;
         const pct = Math.round((done / items.length) * 100);
         const isDone = done === items.length;
-        const isToday = d.isoDate === todayIso;
+        const isCurrent = d.day === currentDayNum;
         const selected = !state.showAll && !searching && state.activeDay === d.day;
 
         return `
@@ -3497,9 +3478,8 @@ dependencies {
           >
             <span class="day-btn-top">
               <span>Day ${d.day}</span>
-              ${isToday ? '<span class="today-chip">Today</span>' : ""}
+              ${isCurrent ? '<span class="today-chip">Next</span>' : ""}
             </span>
-            <span class="day-btn-date">${escapeHtml(d.shortLabel)}</span>
             <span class="day-btn-topic">${escapeHtml(d.shortTopic)}</span>
             <span class="day-btn-meter">
               <span class="day-btn-bar"><span style="width:${pct}%"></span></span>
@@ -3749,8 +3729,6 @@ dependencies {
               <div class="day-eyebrow">
                 <strong>DAY ${d.day} OF 8</strong>
                 <span class="domain-tag">${escapeHtml(d.domain)}</span>
-                <span>${escapeHtml(d.fullDate)}</span>
-                <span aria-hidden="true">&middot;</span>
                 <span>${escapeHtml(d.hours)}</span>
                 <span aria-hidden="true">&middot;</span>
                 <span>${done} of ${items.length} completed</span>
@@ -3986,7 +3964,6 @@ dependencies {
 
     function renderAll() {
       applyControls();
-      updateCountdown();
       updateProgressAndUpNext();
       renderDayTabs();
       renderSchedule();

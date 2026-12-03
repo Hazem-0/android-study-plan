@@ -1,6 +1,6 @@
 # 8-Day Complete Android Study Plan
 
-Interactive, multi-user Android & CS study tracker (**Dec 3 – Dec 10, 2026**) covering:
+Interactive, self-paced 8-day multi-user Android & CS study tracker covering:
 
 - **6 Android Domains (38 topics):** Kotlin, Android Core, Jetpack Compose, Security, Testing, and Gradle — each with an expandable study guide, hands-on mini-task, and official documentation links.
 - **Daily Official Kotlin Docs:** Split cleanly across all 8 days (`kotlinlang.org`).
